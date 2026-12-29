@@ -14,6 +14,7 @@ import main as etapes
 
 REPO_URL = "https://github.com/Ahmed-coding-like-crazy/MLOPS-ahmed_guesmi.git"
 PROJET = Path(__file__).resolve().parent
+HOTE = "0.0.0.0"  # nosec B104
 FICHIERS = ["model_pipeline.py", "main.py", "pipeline_prefect.py"]
 
 
@@ -112,7 +113,7 @@ def lancer_api():
     """Démarre l'API FastAPI (Ctrl+C pour l'arrêter)."""
     get_run_logger().info("Documentation : http://127.0.0.1:8000/docs")
     commande = [sys.executable, "-m", "uvicorn", "app:app", "--reload"]
-    commande += ["--host", "0.0.0.0", "--port", "8000"]  # nosec B104
+    commande += ["--host", HOTE, "--port", "8000"]
     subprocess.run(commande, cwd=PROJET, check=True)  # nosec B603
 
 
@@ -122,7 +123,7 @@ def lancer_mlflow():
     get_run_logger().info("Interface MLflow : http://127.0.0.1:5000")
     commande = [sys.executable, "-m", "mlflow", "ui"]
     commande += ["--backend-store-uri", "sqlite:///mlflow.db"]
-    commande += ["--host", "0.0.0.0", "--port", "5000"]  # nosec B104
+    commande += ["--host", HOTE, "--port", "5000"]
     subprocess.run(commande, cwd=PROJET, check=True)  # nosec B603
 
 
