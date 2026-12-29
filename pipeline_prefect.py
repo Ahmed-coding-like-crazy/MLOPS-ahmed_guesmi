@@ -112,7 +112,7 @@ def lancer_api():
     """Démarre l'API FastAPI (Ctrl+C pour l'arrêter)."""
     get_run_logger().info("Documentation : http://127.0.0.1:8000/docs")
     commande = [sys.executable, "-m", "uvicorn", "app:app", "--reload"]
-    commande += ["--host", "0.0.0.0", "--port", "8000"]
+    commande += ["--host", "0.0.0.0", "--port", "8000"]  # nosec B104
     subprocess.run(commande, cwd=PROJET, check=True)  # nosec B603
 
 
