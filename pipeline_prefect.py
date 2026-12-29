@@ -116,6 +116,16 @@ def lancer_api():
     subprocess.run(commande, cwd=PROJET, check=True)  # nosec B603
 
 
+@task(name="lancer-mlflow")
+def lancer_mlflow():
+    """Démarre l'interface MLflow (Ctrl+C pour l'arrêter)."""
+    get_run_logger().info("Interface MLflow : http://127.0.0.1:5000")
+    commande = [sys.executable, "-m", "mlflow", "ui"]
+    commande += ["--backend-store-uri", "sqlite:///mlflow.db"]
+    commande += ["--host", "0.0.0.0", "--port", "5000"]  # nosec B104
+    subprocess.run(commande, cwd=PROJET, check=True)  # nosec B603
+
+
 # ---------------------------------------------------------------- flows
 @flow(name="install")
 def flow_install():
@@ -159,6 +169,12 @@ def flow_api():
     lancer_api()
 
 
+@flow(name="mlflow")
+def flow_mlflow():
+    """Lancement de l'interface MLflow."""
+    lancer_mlflow()
+
+
 @flow(name="all")
 def flow_all():
     """Pipeline complet."""
@@ -183,6 +199,7 @@ FLOWS = {
     "evaluate": flow_evaluate,
     "predict": flow_predict,
     "api": flow_api,
+    "mlflow": flow_mlflow,
 }
 
 if __name__ == "__main__":

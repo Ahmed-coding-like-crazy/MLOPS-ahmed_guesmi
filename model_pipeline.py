@@ -8,6 +8,8 @@ import os
 from collections import Counter
 
 import joblib
+import mlflow
+import mlflow.sklearn
 import numpy as np
 import pandas as pd
 from imblearn.over_sampling import SMOTENC
@@ -21,6 +23,10 @@ from xgboost import XGBClassifier
 
 DATA_DIR = "adult"
 MODEL_PATH = os.getenv("MODEL_PATH", "model.joblib")
+
+# Configuration MLflow : backend SQLite local par défaut
+MLFLOW_TRACKING_URI = os.getenv("MLFLOW_TRACKING_URI", "sqlite:///mlflow.db")
+MLFLOW_EXPERIMENT = "professional-profile-explorer"
 
 FEATURES = ["education-num", "age", "workclass", "hours-per-week", "income"]
 CATEGORIELLES = ["income", "workclass", "education-level", "age-group", "workload"]
@@ -43,6 +49,12 @@ PARAMS_FAMILLE = {
     "min_child_weight": 1,
     "reg_lambda": 5,
 }
+
+
+def configurer_mlflow():
+    """Pointe MLflow sur le backend de stockage et l'expérience du projet."""
+    mlflow.set_tracking_uri(MLFLOW_TRACKING_URI)
+    mlflow.set_experiment(MLFLOW_EXPERIMENT)
 
 
 # ---------------------------------------------------------------- données
@@ -233,29 +245,48 @@ def choisir_seuils(proba, y):
 
 
 def train_model(data, params=None):
-    """Entraîne le modèle famille et le modèle métier.
+    """Entraîne le modèle famille et le modèle métier, suivis par MLflow.
 
     params remplace tout ou partie des hyperparamètres du modèle famille.
     Renvoie un dictionnaire contenant tout ce qu'il faut pour prédire.
     """
     params = {**PARAMS_FAMILLE, **(params or {})}
     X, y = data["X_train"], data["y_train"]
-    pipeline = build_pipeline(params)
-    oof = cross_val_predict(pipeline, X, y, cv=get_cv(), method="predict_proba")
+    configurer_mlflow()
+    with mlflow.start_run() as run:
+        for nom, valeur in params.items():
+            mlflow.log_param(nom, valeur)
+        pipeline = build_pipeline(params)
+        oof = cross_val_predict(pipeline, X, y, cv=get_cv(), method="predict_proba")
+        seuils = choisir_seuils(oof, y)
+        mlflow.log_param("seuil_eleve", seuils["élevée"])
+        mlflow.log_param("seuil_modere", seuils["modérée"])
+        mlflow.log_metric("cv_accuracy", accuracy_score(y, oof.argmax(1)))
+        mlflow.log_metric("cv_macro_f1", f1_score(y, oof.argmax(1), average="macro"))
+        mlflow.log_metric("cv_log_loss", log_loss(y, oof))
+        pipeline.fit(X, y)
+        mlflow.sklearn.log_model(
+            pipeline, name="modele_famille", serialization_format="cloudpickle"
+        )
+        modele_metier = build_pipeline(PARAMS_BASE).fit(X, data["y_metier_train"])
     return {
-        "modele_famille": pipeline.fit(X, y),
-        "modele_metier": build_pipeline(PARAMS_BASE).fit(X, data["y_metier_train"]),
+        "modele_famille": pipeline,
+        "modele_metier": modele_metier,
         "params": params,
-        "seuils": choisir_seuils(oof, y),
+        "seuils": seuils,
         "le_famille": data["le_famille"],
         "le_metier": data["le_metier"],
         "familles": data["familles"],
         "workclass_codes": data["workclass_codes"],
+        "run_id": run.info.run_id,
     }
 
 
 def evaluate_model(model, data):
-    """Évalue le modèle sur le test officiel ; renvoie les métriques."""
+    """Évalue le modèle sur le test officiel.
+
+    Les métriques sont renvoyées et ajoutées au run MLflow de l'entraînement.
+    """
     X, y = data["X_test"], data["y_test"]
     proba = model["modele_famille"].predict_proba(X)
     pred, conf = proba.argmax(1), proba.max(1)
@@ -269,12 +300,21 @@ def evaluate_model(model, data):
         "couverture_fiabilite_elevee": sur.mean(),
         "accuracy_fiabilite_elevee": (pred == y)[sur].mean(),
     }
-    return {nom: round(float(v), 4) for nom, v in metrics.items()}
+    metrics = {nom: round(float(v), 4) for nom, v in metrics.items()}
+    configurer_mlflow()
+    with mlflow.start_run(run_id=model["run_id"]):
+        for nom, valeur in metrics.items():
+            mlflow.log_metric(f"test_{nom}", valeur)
+    return metrics
 
 
 def save_model(model, path=MODEL_PATH):
-    """Sauvegarde le modèle entraîné avec joblib."""
+    """Sauvegarde le modèle avec joblib et l'enregistre comme artefact MLflow."""
     joblib.dump(model, path, compress=3)
+    if "run_id" in model:
+        configurer_mlflow()
+        with mlflow.start_run(run_id=model["run_id"]):
+            mlflow.log_artifact(str(path), artifact_path="modele_complet")
     return path
 
 
