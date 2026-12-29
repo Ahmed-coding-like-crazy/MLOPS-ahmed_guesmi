@@ -107,6 +107,15 @@ def predire(model):
     return etapes.predict(model)
 
 
+@task(name="lancer-api")
+def lancer_api():
+    """Démarre l'API FastAPI (Ctrl+C pour l'arrêter)."""
+    get_run_logger().info("Documentation : http://127.0.0.1:8000/docs")
+    commande = [sys.executable, "-m", "uvicorn", "app:app", "--reload"]
+    commande += ["--host", "0.0.0.0", "--port", "8000"]
+    subprocess.run(commande, cwd=PROJET, check=True)  # nosec B603
+
+
 # ---------------------------------------------------------------- flows
 @flow(name="install")
 def flow_install():
@@ -144,6 +153,12 @@ def flow_predict():
     predire(charger_modele())
 
 
+@flow(name="api")
+def flow_api():
+    """Lancement de l'API."""
+    lancer_api()
+
+
 @flow(name="all")
 def flow_all():
     """Pipeline complet."""
@@ -167,6 +182,7 @@ FLOWS = {
     "entrainement": flow_train,
     "evaluate": flow_evaluate,
     "predict": flow_predict,
+    "api": flow_api,
 }
 
 if __name__ == "__main__":

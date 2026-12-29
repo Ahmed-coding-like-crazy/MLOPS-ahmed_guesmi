@@ -4,6 +4,7 @@ Le module reprend le notebook Adult-occupation-explorer-v2.ipynb : il prédit la
 famille de métiers la plus probable pour un profil (données Adult, 1994).
 """
 
+import os
 from collections import Counter
 
 import joblib
@@ -19,7 +20,7 @@ from sklearn.preprocessing import LabelEncoder
 from xgboost import XGBClassifier
 
 DATA_DIR = "adult"
-MODEL_PATH = "model.joblib"
+MODEL_PATH = os.getenv("MODEL_PATH", "model.joblib")
 
 FEATURES = ["education-num", "age", "workclass", "hours-per-week", "income"]
 CATEGORIELLES = ["income", "workclass", "education-level", "age-group", "workload"]
