@@ -16,4 +16,5 @@ if __name__ == "__main__":
             name="ml-pipeline-evaluate", tags=["evaluation", "mlops"]
         ),
         flow_code.to_deployment(name="ml-pipeline-code", tags=["code", "mlops"]),
+        limit=1,
     )
