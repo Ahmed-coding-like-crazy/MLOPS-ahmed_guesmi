@@ -4,6 +4,7 @@ Usage : python pipeline_prefect.py --flow all
 """
 
 import argparse
+import os
 import subprocess  # nosec B404
 import sys
 from pathlib import Path
@@ -14,6 +15,9 @@ import main as etapes
 
 REPO_URL = "https://github.com/Ahmed-coding-like-crazy/MLOPS-ahmed_guesmi.git"
 PROJET = Path(__file__).resolve().parent
+DOCKERHUB_USER = os.getenv("DOCKERHUB_USER", "ahmedguesmi4dasi9")
+IMAGE = "ahmed_guesmi_4das_i9_mlops"
+RESEAU = "mlops"
 HOTE = "0.0.0.0"  # nosec B104
 FICHIERS = ["model_pipeline.py", "main.py", "pipeline_prefect.py"]
 
@@ -127,6 +131,39 @@ def lancer_mlflow():
     subprocess.run(commande, cwd=PROJET, check=True)  # nosec B603
 
 
+@task(name="exporter-artefact-mlflow")
+def exporter_artefact():
+    """Récupère le meilleur modèle enregistré dans MLflow."""
+    etapes.export()
+
+
+@task(name="construire-image")
+def construire_image(image, dossier="."):
+    """Construit une image Docker."""
+    executer("docker", "build", "-q", "-t", image, dossier)
+
+
+@task(name="lancer-conteneur")
+def lancer_conteneur(image, nom, port, *options):
+    """Lance un conteneur (remplace celui du même nom s'il existe)."""
+    subprocess.run(  # nosec B603 B607
+        ["docker", "network", "create", RESEAU], capture_output=True, check=False
+    )
+    subprocess.run(  # nosec B603 B607
+        ["docker", "rm", "-f", nom], capture_output=True, check=False
+    )
+    commande = ["docker", "run", "-d", "--name", nom, "--network", RESEAU]
+    executer(*commande, "-p", f"{port}:{port}", *options, image)
+
+
+@task(name="pousser-image")
+def pousser_image(image):
+    """Tague et pousse une image sur Docker Hub (docker login nécessaire)."""
+    distante = f"{DOCKERHUB_USER}/{image}:latest"
+    executer("docker", "tag", image, distante)
+    executer("docker", "push", "-q", distante)
+
+
 # ---------------------------------------------------------------- flows
 @flow(name="install")
 def flow_install():
@@ -176,6 +213,30 @@ def flow_mlflow():
     lancer_mlflow()
 
 
+@flow(name="cd")
+def flow_cd():
+    """Image de l'API : construction, lancement du conteneur et publication."""
+    exporter_artefact()
+    construire_image(IMAGE)
+    lancer_conteneur(IMAGE, "api", 8000)
+    pousser_image(IMAGE)
+
+
+@flow(name="cd-complet")
+def flow_cd_complet():
+    """API + interface web + serveur MLflow, reliés par le réseau Docker."""
+    exporter_artefact()
+    construire_image(f"{IMAGE}_mlflow", "serveur_mlflow")
+    construire_image(IMAGE)
+    construire_image(f"{IMAGE}_web", "interface")
+    lancer_conteneur(f"{IMAGE}_mlflow", "mlflow", 5000, "-v", "mlflow_data:/mlflow")
+    uri = "MLFLOW_TRACKING_URI=http://mlflow:5000"
+    lancer_conteneur(IMAGE, "api", 8000, "-e", uri)
+    lancer_conteneur(f"{IMAGE}_web", "web", 8501)
+    for image in (f"{IMAGE}_mlflow", IMAGE, f"{IMAGE}_web"):
+        pousser_image(image)
+
+
 @flow(name="all")
 def flow_all():
     """Pipeline complet."""
@@ -201,6 +262,8 @@ FLOWS = {
     "predict": flow_predict,
     "api": flow_api,
     "mlflow": flow_mlflow,
+    "cd": flow_cd,
+    "cd-complet": flow_cd_complet,
 }
 
 if __name__ == "__main__":

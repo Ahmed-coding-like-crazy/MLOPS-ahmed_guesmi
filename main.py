@@ -52,6 +52,13 @@ def evaluate(model, data):
     return metrics
 
 
+def export():
+    """Exporte le meilleur modèle MLflow pour l'image Docker."""
+    chemin = mp.export_mlflow_model()
+    print("Artefact MLflow exporté :", chemin)
+    return chemin
+
+
 def predict(model, profil=None):
     """Prédit la famille de métiers d'un profil."""
     profil = profil or EXEMPLE

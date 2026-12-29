@@ -323,6 +323,24 @@ def load_model(path=MODEL_PATH):
     return joblib.load(path)
 
 
+def export_mlflow_model(destination="artefacts"):
+    """Télécharge depuis MLflow le modèle du meilleur run (log-loss en CV)."""
+    configurer_mlflow()
+    runs = mlflow.search_runs(
+        experiment_names=[MLFLOW_EXPERIMENT],
+        filter_string="attributes.status = 'FINISHED'",
+        order_by=["metrics.cv_log_loss ASC"],
+        max_results=1,
+    )
+    if runs.empty:
+        raise RuntimeError("Aucun run MLflow : lancer d'abord le flow train")
+    return mlflow.artifacts.download_artifacts(
+        run_id=runs.iloc[0]["run_id"],
+        artifact_path="modele_complet/model.joblib",
+        dst_path=destination,
+    )
+
+
 def predict(model, profil):
     """Prédit la famille de métiers d'un profil (dictionnaire des 5 entrées)."""
     manquantes = [c for c in FEATURES if c not in profil]
