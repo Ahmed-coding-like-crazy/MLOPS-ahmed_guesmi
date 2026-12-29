@@ -67,7 +67,7 @@ if envoyer:
     resultat = reponse.json()
     if "famille" in resultat:
         st.success(f"Famille de métiers : {resultat['famille']}")
-        a, b, c = st.columns(3)
+        a, b, c = st.columns([1, 1, 2])
         a.metric("Probabilité", f"{resultat['probabilite']:.0%}")
         b.metric("Fiabilité", resultat["fiabilite"])
         c.metric("Métier indicatif", resultat["metier_indicatif"])
